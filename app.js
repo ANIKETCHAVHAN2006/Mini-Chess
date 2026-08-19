@@ -48,10 +48,24 @@ io.on('connection', (uniquesocket) => {
         try{
             if(chess.turn() === "w" && uniquesocket.id !== players.white) return;
             if(chess.turn() === "b" && uniquesocket.id !== players.black) return;
-        }
-        catch(err){}
-    })
 
+            const result = chess.move(move);
+            
+            if(result){
+                currentPlayer = chess.turn();
+                io.emit("move", move);
+                io.emit("boardState", chess.fen());
+            }
+            else{
+                console.log("Invalid move : ",move);
+                uniquesocket.emit("invalidMove", move);
+            }
+        }
+        catch(err){
+            console.log(err);
+            uniquesocket.emit("Invalid Move : ", move);
+        }
+    })
 
 });
 
