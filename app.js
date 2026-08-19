@@ -1,8 +1,8 @@
-const express = require('express');
-const socket = require('socket.io');
-const http = require('http');
-const { Chess } = require('chess.js');
-const path = require('path');
+const express = require("express");
+const socket = require("socket.io");
+const http = require("http");
+const { Chess } = require("chess.js");
+const path = require("path");
 
 const app = express();
 
@@ -10,65 +10,198 @@ const server = http.createServer(app);
 const io = socket(server);
 
 const chess = new Chess();
-let players = {};
-let currentPlayer = "w";
 
-app.set('view engine', 'ejs');
-app.use(express.static(path.join(__dirname, 'public')));
+let players = {
+    white: null,
+    black: null
+};
+
+app.set("view engine", "ejs");
+
+app.use(express.static(path.join(__dirname, "public")));
 
 app.get("/", (req, res) => {
-    res.render("index",{title: "Chess Game"});
+    res.render("index", {
+        title: "Chess Game"
+    });
 });
 
-io.on('connection', (uniquesocket) => {
-    console.log("connected");
+io.on("connection", (uniquesocket) => {
 
-    if(!players.white){
+    console.log("Player connected:", uniquesocket.id);
+
+    // Assign player role
+    if (!players.white) {
+
         players.white = uniquesocket.id;
+
         uniquesocket.emit("playerRole", "w");
-    }
-    else if(!players.black){
+
+    } else if (!players.black) {
+
         players.black = uniquesocket.id;
+
         uniquesocket.emit("playerRole", "b");
-    }
-    else{
+
+    } else {
+
         uniquesocket.emit("spectatorRole");
+
     }
 
-    uniquesocket.on("disconnect", () => {
-        if(players.white === uniquesocket.id){
-            delete players.white;
-        }
-        else if(players.black === uniquesocket.id){
-            delete players.black;
-        }
+    // Send current board to newly connected player
+    uniquesocket.emit("boardState", {
+        fen: chess.fen(),
+        move: null
     });
 
-    uniquesocket.on("move", (move) => {
-        try{
-            if(chess.turn() === "w" && uniquesocket.id !== players.white) return;
-            if(chess.turn() === "b" && uniquesocket.id !== players.black) return;
 
+    // =========================
+    // HANDLE MOVE
+    // =========================
+
+    uniquesocket.on("move", (move) => {
+
+        try {
+
+            // Check whose turn it is
+            if (
+                chess.turn() === "w" &&
+                uniquesocket.id !== players.white
+            ) {
+                return;
+            }
+
+            if (
+                chess.turn() === "b" &&
+                uniquesocket.id !== players.black
+            ) {
+                return;
+            }
+
+            // Try to make the move
             const result = chess.move(move);
-            
-            if(result){
-                currentPlayer = chess.turn();
-                io.emit("move", move);
-                io.emit("boardState", chess.fen());
-            }
-            else{
-                console.log("Invalid move : ",move);
+
+            if (result) {
+
+                console.log(
+                    `${result.color} moved ${result.from} to ${result.to}`
+                );
+
+                io.emit("boardState", {
+                    fen: chess.fen(),
+                    move: {
+                        from: result.from,
+                        to: result.to
+                    }
+                });
+
+            } else {
+
+                console.log("Invalid move:", move);
+
                 uniquesocket.emit("invalidMove", move);
+
             }
+
+        } catch (err) {
+
+            console.log("Move error:", err);
+
+            uniquesocket.emit("invalidMove", move);
+
         }
-        catch(err){
-            console.log(err);
-            uniquesocket.emit("Invalid Move : ", move);
+
+    });
+
+
+    // =========================
+    // HANDLE RESIGN
+    // =========================
+
+    uniquesocket.on("resign", () => {
+
+        let winner = null;
+
+        if (uniquesocket.id === players.white) {
+
+            winner = "Black";
+
+        } else if (uniquesocket.id === players.black) {
+
+            winner = "White";
+
+        } else {
+
+            return;
+
         }
-    })
+
+        console.log(`${winner} wins because opponent resigned.`);
+
+        io.emit("gameResigned", winner);
+
+    });
+
+
+    // =========================
+    // HANDLE RESTART
+    // =========================
+
+    uniquesocket.on("restartGame", () => {
+
+        // Only players can restart
+        if (
+            uniquesocket.id !== players.white &&
+            uniquesocket.id !== players.black
+        ) {
+            return;
+        }
+
+        chess.reset();
+
+        console.log("Game restarted by:", uniquesocket.id);
+
+        io.emit("boardState", {
+            fen: chess.fen(),
+            move: null
+        });
+
+    });
+
+
+    // =========================
+    // HANDLE DISCONNECT
+    // =========================
+
+    uniquesocket.on("disconnect", () => {
+
+        console.log(
+            "Player disconnected:",
+            uniquesocket.id
+        );
+
+        if (players.white === uniquesocket.id) {
+
+            players.white = null;
+
+            io.emit("opponentDisconnected");
+
+        } else if (players.black === uniquesocket.id) {
+
+            players.black = null;
+
+            io.emit("opponentDisconnected");
+
+        }
+
+    });
 
 });
 
+
 server.listen(3000, () => {
+
     console.log("Server is running on port 3000");
+
 });

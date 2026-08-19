@@ -1,10 +1,26 @@
 const socket = io();
 const chess = new Chess();
 const boardElement = document.querySelector('.chessboard');
+const playerRoleElement = document.querySelector("#playerRole");
+const statusElement = document.querySelector("#status");
+const restartBtn = document.querySelector("#restartBtn");
+
+restartBtn.addEventListener("click", () => {
+    socket.emit("restartGame");
+});
+
+const resignBtn = document.querySelector("#resignBtn");
+
+resignBtn.addEventListener("click", () => {
+
+    socket.emit("resign");
+
+});
 
 let draggedPiece = null;
 let sourceSquare = null;
-let playerRole = null; // 'white' or 'black'
+let playerRole = null;// 'white' or 'black'
+let lastMove = null; 
 
 const renderBoard = () => {
     const board = chess.board();
@@ -15,9 +31,53 @@ const renderBoard = () => {
             squareElement.classList.add('square',
                 (rowindex + squareindex) % 2 === 0 ? 'light' : 'dark'
             );
+            squareElement.style.position = "relative";
 
             squareElement.dataset.row = rowindex;
             squareElement.dataset.col = squareindex;
+            // 'white' or 'black'
+            squareElement.dataset.square =
+    `${String.fromCharCode(97 + squareindex)}${8 - rowindex}`;
+    if (
+    lastMove &&
+    (
+        squareElement.dataset.square === lastMove.from ||
+        squareElement.dataset.square === lastMove.to
+    )
+) {
+    squareElement.classList.add("last-move");
+}
+
+            // Rank numbers: 8, 7, 6 ... 1
+if (squareindex === 0) {
+
+    const rankElement = document.createElement("span");
+
+    rankElement.innerText = 8 - rowindex;
+
+    rankElement.classList.add(
+        "coordinate",
+        "rank"
+    );
+
+    squareElement.appendChild(rankElement);
+}
+
+// File letters: a, b, c ... h
+if (rowindex === 7) {
+
+    const fileElement = document.createElement("span");
+
+    fileElement.innerText =
+        String.fromCharCode(97 + squareindex);
+
+    fileElement.classList.add(
+        "coordinate",
+        "file"
+    );
+
+    squareElement.appendChild(fileElement);
+}
 
             if(square){
                 const pieceElement = document.createElement('div');
@@ -71,52 +131,106 @@ const renderBoard = () => {
 };
 
 const handleMove = (source, target) => {
+
+    if (chess.isGameOver()) {
+        return;
+    }
+
     const move = {
-        from: `${String.fromCharCode(97+ source.col)}${8 - source.row}`,
-        to:  `${String.fromCharCode(97+ target.col)}${8 - target.row}`,
-        promotion: 'q'
+        from: `${String.fromCharCode(97 + source.col)}${8 - source.row}`,
+        to: `${String.fromCharCode(97 + target.col)}${8 - target.row}`,
+        promotion: "q"
     };
 
-    socket.emit("move",move);
+    socket.emit("move", move);
 };
 
 const getPieceUnicode = (piece) => {
     const unicodePieces = {
-        p:"♙",
-        r:"♜",
-        n:"♞",
-        b:"♝",
-        q:"♛",
-        k:"♚",
-        P:"♟",
-        R:"♖",
-        N:"♘",
-        B:"♗",
-        Q:"♕",
-        K:"♔",
+        w: {
+            p: "♙",
+            r: "♖",
+            n: "♘",
+            b: "♗",
+            q: "♕",
+            k: "♔"
+        },
+        b: {
+            p: "♟",
+            r: "♜",
+            n: "♞",
+            b: "♝",
+            q: "♛",
+            k: "♚"
+        }
     };
 
-    return unicodePieces[piece.type] || "";
+    return unicodePieces[piece.color][piece.type];
+};
+
+const updateStatus = () => {
+    if (chess.isCheckmate()) {
+        statusElement.innerText =
+            `Checkmate! ${chess.turn() === "w" ? "Black" : "White"} wins!`;
+        return;
+    }
+
+    if (chess.isDraw()) {
+        statusElement.innerText = "Game Draw!";
+        return;
+    }
+
+    if (chess.inCheck()) {
+        statusElement.innerText =
+            `${chess.turn() === "w" ? "White" : "Black"} is in Check!`;
+        return;
+    }
+
+    statusElement.innerText =
+        `${chess.turn() === "w" ? "White" : "Black"}'s turn`;
 };
 
 socket.on("playerRole", function (role) {
     playerRole = role;
+
+    if (role === "w") {
+        playerRoleElement.innerText = "You are playing as White ♔";
+    } else {
+        playerRoleElement.innerText = "You are playing as Black ♚";
+    }
+
     renderBoard();
+    updateStatus();
 });
 
 socket.on("spectatorRole", function () {
     playerRole = null;
+    playerRoleElement.innerText = "You are a Spectator 👀";
     renderBoard();
 });
 
-socket.on("boardState", function (fen) {
-    chess.load(fen);
+socket.on("boardState", function (data) {
+
+    chess.load(data.fen);
+
+    lastMove = data.move;
+
     renderBoard();
+
+    updateStatus();
+
 });
 
-socket.on("move", function (move) {
-    chess.move(move);
-    renderBoard();
+socket.on("opponentDisconnected", () => {
+    statusElement.innerText = "Opponent disconnected.";
+});
+
+socket.on("gameResigned", (winner) => {
+
+    statusElement.innerText =
+        `${winner} wins! Opponent resigned.`;
+
 });
 
 renderBoard();
+updateStatus();

@@ -1,75 +1,312 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
-     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-     <style>
+
+    <title>Multiplayer Chess</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+
+    <style>
+
+        /* =========================
+           CHESS BOARD
+        ========================= */
+
         .chessboard {
             display: grid;
-            grid-template-columns: repeat(8, minmax(0, 1fr));
-            grid-template-rows: repeat(8, minmax(0, 1fr));
-            width: 400px;
-            height: 400px;
+
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+
+            width: min(90vw, 600px);
+            height: min(90vw, 600px);
+
             transform: rotate(0deg);
+
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+
+            border-radius: 8px;
+            overflow: hidden;
         }
+
+
+        /* =========================
+           CHESS PIECES
+        ========================= */
+
+        .piece {
+            font-size: clamp(28px, 6vw, 50px);
+            cursor: pointer;
+
+            user-select: none;
+
+            line-height: 1;
+        }
+
 
         .piece.white {
             color: white;
-            filter: drop-shadow(0 0 2px rgba(0, 0, 0, 1));
+
+            filter:
+                drop-shadow(0 0 2px rgba(0, 0, 0, 1))
+                drop-shadow(0 2px 2px rgba(0, 0, 0, 0.8));
         }
+
 
         .piece.black {
             color: black;
+
+            filter:
+                drop-shadow(0 0 1px rgba(255, 255, 255, 0.5))
+                drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5));
         }
 
-        .flipped {
-            transform: rotate(180deg);
-        }
-
-        .square {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .square.light {
-            background-color: #f0d9b5;
-        }
-
-        .square.dark {
-            background-color: #b58863;
-        }
-
-        .piece {
-            font-size: 36px;
-            cursor: pointer;
-        }
 
         .piece.draggable {
             cursor: grab;
         }
 
+
+        .piece.draggable:active {
+            cursor: grabbing;
+        }
+
+
         .dragging {
             opacity: 0.5;
         }
 
-        /* Rotate pieces for black player */
+
+        /* =========================
+           BOARD SQUARES
+        ========================= */
+
+        .square {
+            position: relative;
+
+            display: flex;
+
+            align-items: center;
+            justify-content: center;
+
+            aspect-ratio: 1 / 1;
+        }
+
+
+        .square.light {
+            background-color: #f0d9b5;
+        }
+
+
+        .square.dark {
+            background-color: #b58863;
+        }
+
+
+        /* =========================
+           BLACK PLAYER BOARD
+        ========================= */
+
+        .flipped {
+            transform: rotate(180deg);
+        }
+
+
         .flipped .piece {
             transform: rotate(180deg);
         }
+
+
+        /* =========================
+           BOARD COORDINATES
+        ========================= */
+
+        .coordinate {
+            position: absolute;
+
+            font-size: 12px;
+            font-weight: bold;
+
+            opacity: 0.7;
+
+            pointer-events: none;
+
+            z-index: 5;
+        }
+
+
+        .coordinate.rank {
+            top: 3px;
+            left: 5px;
+        }
+
+
+        .coordinate.file {
+            bottom: 3px;
+            right: 5px;
+        }
+
+
+        /* =========================
+           LAST MOVE
+        ========================= */
+
+        .square.last-move {
+            background-color: #f6e05e !important;
+        }
+
+
+        /* =========================
+           RESPONSIVE
+        ========================= */
+
+        @media (max-width: 500px) {
+
+            .chessboard {
+                width: 94vw;
+                height: 94vw;
+            }
+
+        }
+
     </style>
+
 </head>
+
+
 <body>
-    <div class="w-full h-screen flex items-center justify-center bg-zinc-900">
-        <div class="chessboard w-96 h-96 bg-red-800">
+
+    <!-- =========================
+         MAIN CONTAINER
+    ========================= -->
+
+    <div
+        class="w-full min-h-screen
+               flex flex-col
+               items-center justify-center
+               bg-zinc-900
+               text-white
+               gap-5
+               p-4"
+    >
+
+
+        <!-- =========================
+             TITLE
+        ========================= -->
+
+        <h1 class="text-3xl md:text-4xl font-bold">
+            Multiplayer Chess
+        </h1>
+
+
+        <!-- =========================
+             PLAYER ROLE
+        ========================= -->
+
+        <div
+            id="playerRole"
+            class="text-xl font-semibold text-blue-400"
+        >
+            Connecting...
+        </div>
+
+
+        <!-- =========================
+             GAME STATUS
+        ========================= -->
+
+        <div
+            id="status"
+            class="text-lg text-zinc-300 text-center"
+        >
+            Waiting for opponent...
+        </div>
+
+
+        <!-- =========================
+             BUTTONS
+        ========================= -->
+
+        <div class="flex gap-3">
+
+            <button
+                id="restartBtn"
+                class="
+                    px-5 py-2
+                    bg-blue-600
+                    hover:bg-blue-700
+                    rounded-lg
+                    font-semibold
+                    transition
+                    cursor-pointer
+                "
+            >
+                Restart Game
+            </button>
+
+
+            <button
+                id="resignBtn"
+                class="
+                    px-5 py-2
+                    bg-red-600
+                    hover:bg-red-700
+                    rounded-lg
+                    font-semibold
+                    transition
+                    cursor-pointer
+                "
+            >
+                Resign
+            </button>
 
         </div>
+
+
+        <!-- =========================
+             CHESS BOARD
+        ========================= -->
+
+        <div class="chessboard"></div>
+
+
     </div>
 
-    <script src="https://cdn.socket.io/4.8.3/socket.io.min.js" integrity="sha384-kzavj5fiMwLKzzD1f8S7TeoVIEi7uKHvbTA3ueZkrzYq75pNQUiUi6Dy98Q3fxb0" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js" integrity="sha512-xRllwz2gdZciIB+AkEbeq+gVhX8VB8XsfqeFbUh+SzHlN96dEduwtTuVuc2u9EROlmW9+yhRlxjif66ORpsgVA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+    <!-- =========================
+         SOCKET.IO
+    ========================= -->
+
+    <script
+        src="https://cdn.socket.io/4.8.3/socket.io.min.js"
+        integrity="sha384-kzavj5fiMwLKzzD1f8S7TeoVIEi7uKHvbTA3ueZkrzYq75pNQUiUi6Dy98Q3fxb0"
+        crossorigin="anonymous">
+    </script>
+
+
+    <!-- =========================
+         CHESS.JS
+    ========================= -->
+
+    <script
+        src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"
+        integrity="sha512-xRllwz2gdZciIB+AkEbeq+gVhX8VB8XsfqeFbUh+SzHlN96dEduwtTuVuc2u9EROlmW9+yhRlxjif66ORpsgVA=="
+        crossorigin="anonymous"
+        referrerpolicy="no-referrer">
+    </script>
+
+
+    <!-- =========================
+         YOUR JAVASCRIPT
+    ========================= -->
+
     <script src="/js/chessgame.js"></script>
+
 </body>
+
 </html>
