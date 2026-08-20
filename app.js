@@ -69,6 +69,7 @@ io.on("connection", (uniquesocket) => {
                 chess.turn() === "w" &&
                 uniquesocket.id !== players.white
             ) {
+                uniquesocket.emit("invalidMove", move);
                 return;
             }
 
@@ -76,6 +77,7 @@ io.on("connection", (uniquesocket) => {
                 chess.turn() === "b" &&
                 uniquesocket.id !== players.black
             ) {
+                uniquesocket.emit("invalidMove", move);
                 return;
             }
 

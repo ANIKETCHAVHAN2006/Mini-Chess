@@ -1,5 +1,20 @@
 const socket = io();
 const chess = new Chess();
+
+// Ensure compatibility between chess.js v0.x and v1.x method names
+if (typeof chess.isGameOver !== "function" && typeof chess.game_over === "function") {
+    chess.isGameOver = () => chess.game_over();
+}
+if (typeof chess.isCheckmate !== "function" && typeof chess.in_checkmate === "function") {
+    chess.isCheckmate = () => chess.in_checkmate();
+}
+if (typeof chess.isDraw !== "function" && typeof chess.in_draw === "function") {
+    chess.isDraw = () => chess.in_draw();
+}
+if (typeof chess.inCheck !== "function" && typeof chess.in_check === "function") {
+    chess.inCheck = () => chess.in_check();
+}
+
 const boardElement = document.querySelector('.chessboard');
 const playerRoleElement = document.querySelector("#playerRole");
 const statusElement = document.querySelector("#status");
@@ -86,7 +101,7 @@ if (rowindex === 7) {
                     square.color === "w" ? "white" : "black"
                 );
                 pieceElement.innerText = getPieceUnicode(square);
-                pieceElement.draggable = playerRole === square.color;
+                pieceElement.draggable = playerRole === square.color && chess.turn() === playerRole;
 
                 pieceElement.addEventListener("dragstart", (e) => {
                     if(pieceElement.draggable){
@@ -230,6 +245,11 @@ socket.on("gameResigned", (winner) => {
     statusElement.innerText =
         `${winner} wins! Opponent resigned.`;
 
+});
+
+socket.on("invalidMove", () => {
+    renderBoard();
+    updateStatus();
 });
 
 renderBoard();
